@@ -14,6 +14,8 @@
     <script src="/views/text-length.js"></script>
     <script src="/generationProfiles.js"></script>
     <script src="/passwordRules.js"></script>
+    <script src="/localGenerationCost.js"></script>
+    <script src="/localTokenBatcher.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
 
@@ -30,6 +32,8 @@
             --coin-color: rgb(216, 168, 74);
             --title-height: 60px;
             --sidebar-w: 60px;
+            --zzz-color: rgba(205, 163, 90, 0.85);
+            --snortle-sleep: rgba(90, 110, 100, 0.9);
         }
 
         body.sidebar-collapsed {
@@ -408,26 +412,36 @@
             font-size: 18px;
             line-height: 1;
             z-index: 25;
-            transition: left 0.2s ease, transform 0.15s ease;
+            transition: left 0.2s ease, transform 0.15s ease, box-shadow 0.15s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
 
-        .sidebar-toggle.attention-pulse::after {
+        .sidebar-toggle::before {
             content: "";
             position: absolute;
-            inset: -5px;
+            inset: -4px;
             border: 2px solid var(--accent);
-            border-radius: 6px;
-            pointer-events: none;
-            animation: sidebar-toggle-pulse 2.2s ease-out infinite;
+            border-radius: 8px;
+            opacity: 0;
+            animation: sidebar-toggle-pulse 2.5s ease-out infinite;
         }
 
         @keyframes sidebar-toggle-pulse {
-            0% { opacity: 0.8; transform: scale(0.94); }
-            75%, 100% { opacity: 0; transform: scale(1.3); }
+            0% { opacity: 0.6; transform: scale(0.9); }
+            50% { opacity: 0.3; transform: scale(1.15); }
+            100% { opacity: 0; transform: scale(1.3); }
         }
 
         .sidebar-toggle:hover {
             border-color: var(--accent);
+            transform: scale(1.1);
+            box-shadow: 0 4px 16px rgba(205, 163, 90, 0.3);
+        }
+
+        .sidebar-toggle:active {
+            transform: scale(0.95);
         }
 
         body.sidebar-collapsed .sidebar-toggle {
@@ -452,11 +466,40 @@
             padding: 12px 14px;
             cursor: pointer;
             margin-bottom: 18px;
-            transition: background-color 0.16s ease, opacity 0.16s ease;
+            transition: background-color 0.16s ease, opacity 0.16s ease, transform 0.1s ease, box-shadow 0.15s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .new-chat-btn::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(255,255,255,0.2), transparent);
+            opacity: 0;
+            transition: opacity 0.2s ease;
         }
 
         .new-chat-btn:hover {
             background: rgb(224, 184, 112);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(205, 163, 90, 0.3);
+        }
+
+        .new-chat-btn:hover::before {
+            opacity: 1;
+        }
+
+        .new-chat-btn:active {
+            transform: translateY(0) scale(0.98);
+        }
+
+        .new-chat-btn .icon {
+            transition: transform 0.2s ease;
+        }
+
+        .new-chat-btn:hover .icon {
+            transform: scale(1.2) rotate(10deg);
         }
 
         .sidebar-actions {
@@ -480,13 +523,26 @@
             font-size: 14px;
             cursor: pointer;
             margin-bottom: 10px;
-            transition: background-color 0.16s ease, border-color 0.16s ease;
+            transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.1s ease;
             text-decoration: none;
         }
 
         .sidebar-link:hover {
             background: rgba(205, 163, 90, 0.12);
             border-color: rgba(205, 163, 90, 0.4);
+            transform: translateX(4px);
+        }
+
+        .sidebar-link:active {
+            transform: translateX(2px) scale(0.98);
+        }
+
+        .sidebar-link .icon {
+            transition: transform 0.2s ease;
+        }
+
+        .sidebar-link:hover .icon {
+            transform: scale(1.15) rotate(5deg);
         }
 
         .model-picker {
@@ -546,7 +602,9 @@
         }
 
         #chat-name-input,
-        #create-chat-model {
+        #create-chat-model,
+        #create-chat-location,
+        #create-chat-precision {
             width: 100%;
             margin-bottom: 12px;
             padding: 12px;
@@ -872,6 +930,209 @@
         @media (prefers-reduced-motion: reduce) {
             .chat-loading-spinner { animation-duration: 1.8s; }
             .sidebar-toggle.attention-pulse::after { animation: none; }
+            .snortle-zzz, .snortle-sleep, .snortle-breathe { animation: none !important; }
+        }
+
+        /* Snortle-themed animations */
+        @keyframes snortle-zzz {
+            0%, 100% { transform: translateX(0) translateY(0) scale(1); opacity: 0.4; }
+            25% { transform: translateX(-4px) translateY(-8px) scale(1.1); opacity: 1; }
+            50% { transform: translateX(4px) translateY(-16px) scale(1.2); opacity: 0.8; }
+            75% { transform: translateX(-2px) translateY(-24px) scale(1.1); opacity: 0.5; }
+        }
+
+        @keyframes snortle-breathe {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        @keyframes snortle-sleep {
+            0%, 100% { transform: rotate(-2deg) scale(1); }
+            50% { transform: rotate(2deg) scale(1.02); }
+        }
+
+        @keyframes snortle-float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        @keyframes snortle-pulse-glow {
+            0%, 100% { box-shadow: 0 0 0 0 var(--accent); }
+            50% { box-shadow: 0 0 20px 4px var(--accent); }
+        }
+
+        .snortle-zzz {
+            position: relative;
+            display: inline-flex;
+            flex-direction: column;
+            gap: 2px;
+            animation: snortle-float 3s ease-in-out infinite;
+        }
+
+        .snortle-zzz span {
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--zzz-color);
+            text-shadow: 0 0 8px var(--zzz-color);
+            animation: snortle-zzz 2.5s ease-in-out infinite;
+        }
+
+        .snortle-zzz span:nth-child(2) { animation-delay: 0.3s; font-size: 18px; }
+        .snortle-zzz span:nth-child(3) { animation-delay: 0.6s; font-size: 22px; }
+
+        .snortle-sleep {
+            animation: snortle-sleep 4s ease-in-out infinite;
+            transform-origin: center bottom;
+        }
+
+        .snortle-breathe {
+            animation: snortle-breathe 3s ease-in-out infinite;
+            transform-origin: center center;
+        }
+
+        .snortle-pulse-glow {
+            animation: snortle-pulse-glow 2.5s ease-in-out infinite;
+        }
+
+        /* Welcome/empty state improvements */
+        .snortle-welcome {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            padding: 24px;
+            text-align: center;
+        }
+
+        .snortle-welcome-avatar {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            object-fit: cover;
+            object-position: 100% center;
+            border: 2px solid var(--accent);
+            animation: snortle-breathe 4s ease-in-out infinite;
+        }
+
+        .snortle-welcome-title {
+            font-size: clamp(24px, 4vw, 32px);
+            font-weight: 700;
+            color: var(--mini-text-color);
+            background: linear-gradient(135deg, var(--mini-text-color), var(--accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .snortle-welcome-subtitle {
+            font-size: 15px;
+            color: var(--big-text-color);
+            max-width: 400px;
+            line-height: 1.6;
+        }
+
+        .snortle-welcome-hint {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 16px;
+            border-radius: 999px;
+            background: rgba(205, 163, 90, 0.12);
+            border: 1px solid rgba(205, 163, 90, 0.25);
+            color: var(--accent);
+            font-size: 13px;
+            font-weight: 600;
+            animation: snortle-pulse-glow 3s ease-in-out infinite;
+        }
+
+        .snortle-welcome-hint .snortle-zzz {
+            animation: snortle-float 2s ease-in-out infinite;
+        }
+
+        /* Chat list empty state */
+        .chat-list-empty {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            padding: 24px 16px;
+            text-align: center;
+            color: var(--big-text-color);
+        }
+
+        .chat-list-empty .snortle-zzz {
+            margin-bottom: 8px;
+        }
+
+        .chat-list-empty-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--mini-text-color);
+        }
+
+        .chat-list-empty-subtitle {
+            font-size: 13px;
+            line-height: 1.5;
+            max-width: 200px;
+        }
+
+        /* Thinking state improvements */
+        .thinking-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            padding: 16px 0;
+        }
+
+        .thinking-avatar {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            object-fit: cover;
+            object-position: 110% center;
+            border: 2px solid var(--accent);
+            animation: snortle-breathe 2s ease-in-out infinite;
+        }
+
+        .thinking-zzz {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            animation: snortle-float 2s ease-in-out infinite;
+        }
+
+        .thinking-zzz span {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--zzz-color);
+            text-shadow: 0 0 6px var(--zzz-color);
+            animation: snortle-zzz 2s ease-in-out infinite;
+        }
+
+        .thinking-zzz span:nth-child(2) { animation-delay: 0.25s; font-size: 16px; }
+        .thinking-zzz span:nth-child(3) { animation-delay: 0.5s; font-size: 20px; }
+
+        .thinking-text {
+            font-size: 13px;
+            color: var(--big-text-color);
+            font-weight: 500;
+        }
+
+        /* Mobile improvements */
+        @media (max-width: 760px) {
+            .snortle-welcome-avatar { width: 80px; height: 80px; }
+            .snortle-welcome-title { font-size: 22px; }
+            .snortle-welcome-subtitle { font-size: 14px; }
+            .snortle-welcome-hint { font-size: 12px; padding: 8px 14px; }
+        }
+
+        @media (max-width: 480px) {
+            .snortle-welcome-avatar { width: 70px; height: 70px; }
+            .snortle-welcome-title { font-size: 20px; }
+            .chat-list-empty { padding: 16px 12px; }
+            .chat-list-empty-title { font-size: 14px; }
+            .chat-list-empty-subtitle { font-size: 12px; }
         }
 
         .user-box {
@@ -1038,11 +1299,26 @@
             align-items: center;
             justify-content: center;
             padding: 0;
-            transition: background-color 0.1s ease, transform 0.1s ease;
+            transition: background-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #send-btn::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(255,255,255,0.2), transparent);
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+
+        #send-btn:hover:not(:disabled)::before {
+            opacity: 1;
         }
 
         #send-btn:active {
-            transform: scale(0.94);
+            transform: scale(0.92);
         }
 
         #send-btn:disabled {
@@ -1055,10 +1331,23 @@
             display: block;
             width: 22px;
             height: 22px;
+            transition: transform 0.2s ease;
         }
 
-        #send-btn:hover:not(:disabled) {
-            background-color: rgb(224, 184, 112);
+        #send-btn:hover:not(:disabled) svg {
+            transform: translateX(2px);
+        }
+
+        #send-btn:not(:disabled):focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        /* Input focus glow */
+        #chat-input:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(205, 163, 90, 0.15);
         }
 
         #spacer {
@@ -1641,6 +1930,58 @@
             .guest-heading h1 { font-size: 26px; }
         }
 
+        /* Chat viewport and responsive layout hardening. */
+        #chat-place {
+            min-height: 0;
+            overscroll-behavior-y: contain;
+            overflow-anchor: none;
+            scroll-behavior: auto;
+            padding-bottom: max(112px, env(safe-area-inset-bottom));
+            scroll-padding-bottom: 24px;
+        }
+        .chat-shell { min-width: 0; min-height: 0; }
+        .bot-box, .user-box { min-width: 0; }
+        .bot-reply, .message-user-content { overflow-wrap: anywhere; word-break: normal; }
+        .bot-caption { font-variant-numeric: tabular-nums; }
+        @media (max-width: 700px) {
+            :root { --title-height: 54px; }
+            .sidebar { width: min(280px, 86vw); transform: translateX(-100%); }
+            .sidebar:not(.collapsed) { transform: translateX(0); }
+            .sidebar:hover { width: min(280px, 86vw); }
+            .sidebar.mobile-open { transform: translateX(0); }
+            .sidebar:not(.mobile-open) .label,
+            .sidebar:not(.mobile-open) .brand-text,
+            .sidebar:not(.mobile-open) .sidebar-section,
+            .sidebar:not(.mobile-open) .chat-list,
+            .sidebar:not(.mobile-open) .model-picker,
+            .sidebar:not(.mobile-open) .model-lock { opacity: 1; }
+            .sidebar-toggle, body.sidebar-collapsed .sidebar-toggle,
+            .sidebar:hover ~ .sidebar-toggle { left: 12px; top: 64px; }
+            .chat-shell, .sidebar:hover ~ .chat-shell,
+            .chat-shell.collapsed { height: calc(100dvh - var(--title-height)); margin-left: 0; }
+            #chat-place { width: 100%; height: calc(100dvh - var(--title-height)); padding-left: 14px; padding-right: 14px; }
+            .title { grid-template-columns: minmax(0,1fr) auto; padding-left: 52px; font-size: 16px; }
+            #title-main { grid-column: 1; justify-self: start; }
+            #title-model { display: none; }
+            #coin-counter { grid-column: 2; margin-right: 10px; }
+            .model-badge { max-width: 42vw; font-size: 10px; }
+            .black-out, .sidebar:hover ~ .chat-shell .black-out,
+            .chat-shell.collapsed .black-out { left: 0 !important; width: 100% !important; }
+            .chat-shell form, .sidebar:hover ~ .chat-shell form,
+            .chat-shell.collapsed form { left: 50% !important; width: calc(100vw - 20px) !important; }
+            #chat-input { min-height: 48px; max-height: 34dvh; font-size: 16px; }
+            #answer-notification-container { right: 14px; bottom: 94px; }
+            .bot-box { gap: 9px; }
+            .bot { min-width: 0; max-width: calc(100% - 42px); }
+            .user { max-width: 88%; }
+        }
+        @media (max-width: 380px) {
+            #title-icon { display: none; }
+            .coin-display { padding: 6px 9px; font-size: 12px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #chat-place { scroll-behavior: auto; }
+        }
         @media (prefers-reduced-motion: reduce) {
             .guest-message.loading::after { animation-duration: 1.8s; }
         }
@@ -1811,7 +2152,15 @@
         <div class="sidebar-section">Chats</div>
         <input type="text" class="chat-search" id="chatSearch" placeholder="Search chats..." autocomplete="off">
         <div class="chat-list" id="chatList">
-            <div class="chat-list-empty">Click + New chat to begin.</div>
+            <div class="chat-list-empty">
+                <div class="snortle-zzz" aria-hidden="true">
+                    <span>z</span>
+                    <span>z</span>
+                    <span>z</span>
+                </div>
+                <div class="chat-list-empty-title">Snortle is sleeping</div>
+                <div class="chat-list-empty-subtitle">Click + New chat to wake Snortle and start a conversation.</div>
+            </div>
         </div>
         <div class="sidebar-user-profile" aria-label="Signed-in user">
             <span class="sidebar-user-avatar" id="sidebar-user-avatar" aria-hidden="true">?</span>
@@ -1825,10 +2174,18 @@
     <div class="chat-shell" id="chatShell">
         <main id="chat-place">
             <div id="top-spacer"></div>
-            <div id="welcome" class="loading" aria-live="polite">
-                <img id="welcome-icon" src="/views/images/snortle.png" alt="">
-                <h2>Ready when you are</h2>
-                <p>Ask Snortle anything using Snortz Coins.</p>
+            <div id="welcome" class="loading snortle-welcome" aria-live="polite">
+                <img id="welcome-icon" class="snortle-welcome-avatar" src="/views/images/snortle.png" alt="Snortle">
+                <h2 class="snortle-welcome-title">Snortle is sleeping</h2>
+                <p class="snortle-welcome-subtitle">Create a chat to wake Snortle up and start a conversation.</p>
+                <div class="snortle-welcome-hint">
+                    <div class="snortle-zzz" aria-hidden="true">
+                        <span>z</span>
+                        <span>z</span>
+                        <span>z</span>
+                    </div>
+                    <span>Click + New chat</span>
+                </div>
                 <div id="chat-loading"><span class="chat-loading-spinner" aria-hidden="true"></span><span>Loading chat...</span></div>
                 <div class="starter-prompts" id="starter-prompts" style="display: none;"></div>
             </div>
@@ -1865,10 +2222,17 @@
     <div id="create-chat-overlay" aria-hidden="true">
         <section id="create-chat-box" role="dialog" aria-modal="true" aria-labelledby="create-chat-title">
             <h3 id="create-chat-title">Create a chat</h3>
-            <p>Choose a name and model. The model cannot be changed after creation.</p>
+            <p>Choose a name and model. The model cannot be changed after creation. Its selected file downloads to this computer the first time you use it.</p>
             <input id="chat-name-input" type="text" maxlength="80" placeholder="Chat name" autocomplete="off">
             <label class="create-chat-model-label" for="create-chat-model">Model</label>
             <select id="create-chat-model" aria-describedby="create-chat-model-help" required></select>
+            <label class="create-chat-model-label" for="create-chat-precision">Precision</label>
+            <select id="create-chat-precision" aria-label="Model precision"></select>
+            <label class="create-chat-model-label" for="create-chat-location">Where it runs</label>
+            <select id="create-chat-location">
+                <option value="local" selected>This computer</option>
+                <option value="server" disabled>Server (coming soon)</option>
+            </select>
             <p id="create-chat-model-help" aria-live="polite">Choose a model to see what it is best for.</p>
             <button id="create-chat-model-info" type="button" aria-expanded="false" aria-controls="create-chat-model-guide">What are the differences?</button>
             <div id="create-chat-model-guide" hidden></div>
@@ -1985,6 +2349,7 @@
 
     <script type="module">
         import { initializeGuestEntry } from "/views/guest-entry.js";
+        import { generateLocal } from "/views/local-generation.js";
 
         async function requireAuth() {
             try {
@@ -2011,7 +2376,7 @@
         let nextFreeCoinGrant = sessionData.nextFreeCoinGrant ? Number(sessionData.nextFreeCoinGrant) : null;
         let hourlyFreeCoinGrant = Number(sessionData.hourlyFreeCoins ?? 0);
 
-        const { Client } = await import("https://cdn.jsdelivr.net/npm/@gradio/client/dist/index.min.js");
+        let remoteClientClass = null;
 
         const input = document.getElementById("chat-input");
         const form = document.getElementById("form");
@@ -2039,6 +2404,8 @@
         const createChatOverlay = document.getElementById("create-chat-overlay");
         const chatNameInput = document.getElementById("chat-name-input");
         const createChatModel = document.getElementById("create-chat-model");
+        const createChatPrecision = document.getElementById("create-chat-precision");
+        const createChatLocation = document.getElementById("create-chat-location");
         const createChatModelHelp = document.getElementById("create-chat-model-help");
         const createChatModelInfo = document.getElementById("create-chat-model-info");
         const createChatModelGuide = document.getElementById("create-chat-model-guide");
@@ -2071,7 +2438,7 @@
         };
         const { DEFAULT_PROFILE: DEFAULT_GENERATION_PROFILE, LEVELS: GENERATION_LEVEL_PRESETS, normalizeProfile: normalizeGenerationProfile, toModelSettings } = window.GenerationProfiles;
         const GENERATION_SETTINGS_STORAGE_KEY = "snortle-generation-settings";
-        const DEFAULT_MODEL_ID = "Snortle-AI/Snortle-Pancake-2";
+        const DEFAULT_MODEL_ID = "snortle-pancake-2";
 
         function updateSidebarProfile() {
             const username = String(sessionData.username || "Guest").trim();
@@ -2189,15 +2556,35 @@
             const plan = catalogData.plans.find((entry) => entry.id === activePlanId) || catalogData.plans[0];
             catalogData.models.forEach((model) => {
                 const option = document.createElement('option');
-                option.value = model.space;
+                option.value = model.id || model.space || model.repo;
                 option.textContent = `${model.name} (${model.tier}${model.available === false ? ", unavailable" : ""})`;
                 option.title = model.description || '';
                 option.disabled = model.available === false || catalogData.modelAccess[model.tier] > plan.modelAccess;
                 createChatModel.appendChild(option);
             });
             createChatModel.value = DEFAULT_MODEL_ID;
+            updatePrecisionOptions();
             renderCreateChatModelGuide();
             updateCreateChatModelHelp();
+        }
+
+        function findCatalogModel(identifier) {
+            return catalogData?.models.find((model) => [model.id, model.repo, model.space, model.server?.space].includes(identifier));
+        }
+
+        function updatePrecisionOptions(selectedPrecisionId) {
+            const model = findCatalogModel(createChatModel.value);
+            const precisions = model?.precisions || catalogData?.precisions && Object.values(catalogData.precisions) || [];
+            createChatPrecision.replaceChildren();
+            precisions.forEach((precision) => {
+                const option = document.createElement('option');
+                option.value = precision.id;
+                option.textContent = precision.name || precision.id;
+                option.title = precision.costMultiplier > 1 ? `Uses ${precision.costMultiplier}x Snortz Coins per generated token.` : 'Standard Snortz Coin cost.';
+                createChatPrecision.appendChild(option);
+            });
+            const preferred = selectedPrecisionId || model?.precisions?.[0]?.id || precisions[0]?.id || 'int8';
+            createChatPrecision.value = preferred;
         }
 
         function renderCreateChatModelGuide() {
@@ -2216,13 +2603,16 @@
         }
 
         function updateCreateChatModelHelp() {
-            const selectedModel = catalogData?.models.find((model) => model.space === createChatModel.value);
+            const selectedModel = findCatalogModel(createChatModel.value);
             const description = selectedModel?.description || 'Choose a model to see what it is best for.';
             createChatModelHelp.textContent = description;
             createChatModel.title = description;
         }
 
-        createChatModel.addEventListener('change', updateCreateChatModelHelp);
+        createChatModel.addEventListener('change', () => {
+            updatePrecisionOptions();
+            updateCreateChatModelHelp();
+        });
 
         createChatModelInfo.addEventListener('click', function() {
             const expanded = createChatModelInfo.getAttribute('aria-expanded') === 'true';
@@ -2234,6 +2624,13 @@
             const response = await fetch('/api/catalog');
             if (!response.ok) return;
             catalogData = await response.json();
+
+            const serverEnabled = catalogData.serverEnabled === true;
+            const serverLocationOption = createChatLocation.querySelector('option[value="server"]');
+            if (serverLocationOption) {
+                serverLocationOption.disabled = !serverEnabled;
+                serverLocationOption.textContent = serverEnabled ? "Server" : "Server (coming soon)";
+            }
 
             // Always populate the model dropdown for the "Create a chat" dialog,
             // even for non-admin users who don't see the temporary plan selector.
@@ -2259,17 +2656,18 @@
 
         function updateLockedModelLabel(modelId) {
             const option = [...createChatModel.options].find((entry) => entry.value === modelId);
-            modelPicker.textContent = option ? option.textContent : modelId;
+            const model = findCatalogModel(modelId);
+            modelPicker.textContent = option ? option.textContent : (model?.name || modelId);
         }
 
         function activeModelIsUnlocked() {
             const plan = catalogData?.plans.find((entry) => entry.id === activePlanId);
-            const model = catalogData?.models.find((entry) => entry.space === activeModelId);
+            const model = findCatalogModel(activeModelId);
             return !!(plan && model && catalogData.modelAccess[model.tier] <= plan.modelAccess);
         }
 
         function activeModelIsAvailable() {
-            const model = catalogData?.models.find((entry) => entry.space === activeModelId);
+            const model = findCatalogModel(activeModelId);
             return !!model && model.available !== false;
         }
 
@@ -2329,6 +2727,11 @@
         let chatReady = false;
         let chatLoadToken = 0;
         let activeModelId = DEFAULT_MODEL_ID;
+        let activeLocation = "local";          // "local" or "server"
+        let activeModelKey = "snortle-pancake-2";
+        let activePrecisionId = "int8";        // "int8" or "fp32"
+        let showSeparatorTokens = false;
+        let activeChatLocation = "local";
         let activePlanId = sessionData.planId || "free";
         let chatMessages = [];
         const chatMessagesById = new Map();
@@ -2344,6 +2747,8 @@
         let cannotPromptShown = false;
         let purchasedCoinWarningShown = false;
         let messageCountOnLastScroll = 0;
+        // Follow generated output until the reader deliberately scrolls away.
+        let followOutput = true;
 
         function isNearBottom() {
             const farThreshold = SCROLL_THRESHOLD;
@@ -2381,6 +2786,7 @@
             
             const currentMessageCount = (chatMessagesById.get(activeChatId) || []).length;
             const nearBottom = isNearBottom();
+            followOutput = nearBottom;
             const isPending = pendingChats.has(activeChatId);
             
             if (!nearBottom && (isPending || currentMessageCount > messageCountOnLastScroll)) {
@@ -2397,7 +2803,8 @@
         });
 
         newAnswer.addEventListener("click", function() {
-            chatPlace.scrollTo({ top: chatPlace.scrollHeight, behavior: "smooth" });
+            followOutput = true;
+            scrollDown("smooth");
             newAnswer.classList.remove("visible");
             awayChats.delete(activeChatId);
             setTimeout(() => {
@@ -2407,7 +2814,8 @@
         });
 
         scrollToBottomBtn.addEventListener("click", function() {
-            chatPlace.scrollTo({ top: chatPlace.scrollHeight, behavior: "smooth" });
+            followOutput = true;
+            scrollDown("smooth");
             awayChats.delete(activeChatId);
             setTimeout(() => {
                 updateScrollButtonVisibility();
@@ -2419,7 +2827,8 @@
             const outOfCoins = coinBalance < CANNOT_PROMPT_THRESHOLD;
             const hasActiveChat = !!activeChatId && canSendInActiveChat();
             const isPending = pendingChats.has(activeChatId);
-            sendBtn.disabled = outOfCoins || !hasActiveChat || !chatReady || !client || isPending;
+            const hasGenerator = activeChatLocation === "local" || !!client;
+            sendBtn.disabled = outOfCoins || !hasActiveChat || !chatReady || !hasGenerator || isPending;
         }
 
         function checkPromptLength(prompt) {
@@ -2875,6 +3284,8 @@
         newChatBtn.addEventListener("click", function() {
             chatNameInput.value = "";
             createChatModel.value = DEFAULT_MODEL_ID;
+            updatePrecisionOptions();
+            createChatLocation.value = "local";
             updateCreateChatModelHelp();
             createChatModelGuide.hidden = true;
             createChatModelInfo.setAttribute("aria-expanded", "false");
@@ -2908,7 +3319,12 @@
             const response = await fetch("/api/chats", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ title: chatName, modelId: createChatModel.value })
+                body: JSON.stringify({
+                    title: chatName,
+                    modelId: createChatModel.value,
+                    precisionId: createChatPrecision.value,
+                    location: createChatLocation.value
+                })
             });
             if (!response.ok) return;
             const result = await response.json();
@@ -2917,6 +3333,8 @@
             const loadToken = ++chatLoadToken;
             activeChatId = result.chat.id;
             activeModelId = result.chat.modelId;
+            activePrecisionId = result.chat.precisionId || createChatPrecision.value || "int8";
+            activeChatLocation = result.chat.location || "local";
             chatReady = false;
             client = null;
             updateLockedModelLabel(activeModelId);
@@ -2954,13 +3372,29 @@
             if (!activeModelId) return;
             client = null;
             chatReady = false;
+            if (activeChatLocation === "server" && !catalogData?.serverEnabled) {
+                input.placeholder = "Server mode is not available yet.";
+                connectionError.classList.add("visible");
+                updateSendAvailability();
+                return false;
+            }
             if (!activeModelIsAvailable()) {
                 input.placeholder = "Model Space unavailable.";
                 connectionError.classList.add("visible");
                 return false;
             }
+            if (activeLocation === "local") {
+                client = {};        // non-null so the send button is enabled
+                chatReady = true;
+                input.placeholder = "Ask something...";
+                updateSendAvailability();
+                return true;
+            }
             try {
-                const connectedClient = await Client.connect(activeModelId);
+                remoteClientClass ||= (await import("https://cdn.jsdelivr.net/npm/@gradio/client/dist/index.min.js")).Client;
+                const model = findCatalogModel(activeModelId);
+                if (!model?.server?.space) throw new Error("This model has no server endpoint configured.");
+                const connectedClient = await remoteClientClass.connect(model.server.space);
                 if (loadToken !== chatLoadToken) return false;
                 client = connectedClient;
                 chatReady = true;
@@ -2978,11 +3412,10 @@
             }
         }
 
-        function scrollDown() {
-            chatPlace.scrollTo({
-                top: chatPlace.scrollHeight,
-                behavior: 'smooth'
-            });
+        function scrollDown(behavior = "auto") {
+            // Instant following during streaming avoids a new smooth-scroll
+            // animation being started for every token. Buttons can request smooth.
+            chatPlace.scrollTo({ top: chatPlace.scrollHeight, behavior });
         }
 
         function updateGenerationControls() {
@@ -3069,6 +3502,7 @@
         }
 
         function addCopyButtonsToCodeBlocks(container) {
+            if(!container) return;
             container.querySelectorAll("pre").forEach((pre) => {
                 if (pre.parentElement.classList.contains("code-wrap")) return;
                 const wrap = document.createElement("div");
@@ -3171,11 +3605,20 @@
             if (message.content === "thinking") {
                 const thinkingBox = document.createElement("div");
                 thinkingBox.classList.add("thinking-box");
-                const thinkingImg = document.createElement("img");
-                thinkingImg.src = "/views/images/snortle.png";
-                thinkingImg.alt = "Thinking...";
-                thinkingImg.classList.add("thinking-img");
-                thinkingBox.appendChild(thinkingImg);
+                const thinkingAvatar = document.createElement("img");
+                thinkingAvatar.src = "/views/images/snortle.png";
+                thinkingAvatar.alt = "Snortle is thinking";
+                thinkingAvatar.classList.add("thinking-avatar");
+                const thinkingZzz = document.createElement("div");
+                thinkingZzz.classList.add("thinking-zzz");
+                thinkingZzz.setAttribute("aria-hidden", "true");
+                thinkingZzz.innerHTML = '<span>z</span><span>z</span><span>z</span>';
+                const thinkingText = document.createElement("div");
+                thinkingText.classList.add("thinking-text");
+                thinkingText.textContent = "Snortle is thinking...";
+                thinkingBox.appendChild(thinkingAvatar);
+                thinkingBox.appendChild(thinkingZzz);
+                thinkingBox.appendChild(thinkingText);
                 spacer.before(thinkingBox);
                 return;
             } else {
@@ -3372,6 +3815,8 @@
             if (loadToken !== chatLoadToken) return;
             activeChatId = result.chat.id;
             activeModelId = result.chat.modelId || DEFAULT_MODEL_ID;
+            activePrecisionId = result.chat.precisionId || "int8";
+            activeChatLocation = result.chat.location || "local";
             updateLockedModelLabel(activeModelId);
             sessionId = activeChatId;
             
@@ -3499,7 +3944,7 @@
             if (event.key === "Enter" && !event.shiftKey && !window.matchMedia("(pointer: coarse)").matches) {
                 event.preventDefault();
                 if (event.repeat) return;
-                if (coinBalance < CANNOT_PROMPT_THRESHOLD || !canSendInActiveChat() || !activeChatId || !chatReady || !client) return;
+                if (coinBalance < CANNOT_PROMPT_THRESHOLD || !canSendInActiveChat() || !activeChatId || !chatReady || (activeChatLocation === "server" && !client)) return;
                 form.requestSubmit();
             }
         });
@@ -3514,92 +3959,141 @@
             const origPurchased = purchasedCoinBalance;
             let wasCancelled = false;
 
+            let botBoxEl = null;
+            let botReplyEl = null;
+            let liveStats = null;
+
+            const ensureBotReply = () => {
+                if (botBoxEl?.isConnected) return;
+                document.querySelectorAll(".thinking-box").forEach((element) => element.remove());
+                botBoxEl = document.createElement("div");
+                botBoxEl.classList.add("bot-box");
+                const avatar = document.createElement("img");
+                avatar.id = "bot-avatar";
+                avatar.src = "/views/images/snortle.png";
+                avatar.alt = "";
+                const bot = document.createElement("div");
+                bot.classList.add("bot");
+                botReplyEl = document.createElement("div");
+                botReplyEl.classList.add("bot-reply");
+                liveStats = document.createElement("div");
+                liveStats.className = "bot-caption";
+                bot.append(botReplyEl, liveStats);
+                botBoxEl.append(avatar, bot);
+                spacer.before(botBoxEl);
+            };
+
             try {
                 if (!activeModelIsAvailable()) {
-                    throw new Error("This model's Hugging Face Space is unavailable.");
+                    throw new Error("This model is unavailable.");
                 }
-                if (!client) {
+                if (activeChatLocation === "server" && !client) {
                     throw new Error("Not connected yet, please wait and try again.");
                 }
 
                 const settings = readGenerationSettings();
-
-                const submission = client.submit("/predict", {
-                    prompt: userInput,
-                    session_id: chatId,
-                    max_tokens: settings.max_tokens,
-                    top_k: settings.top_k,
-                    temperature: settings.temperature,
-                    repeat_penalty: settings.repeat_penalty,
-                    repeat_window: settings.repeat_window,
-                });
-
                 let lastData = null;
-                let botReplyEl = null;
-                let botBoxEl = null;
 
-                try {
-                    for await (const message of submission) {
-                        if (message.type === "status") continue;
+                if (activeChatLocation === "local") {
+                    const model = findCatalogModel(activeModelId);
+                    const precision = model?.precisions?.find((entry) => entry.id === activePrecisionId);
+                    if (!model || !precision) throw new Error("The selected local model precision is unavailable.");
 
-                        const data = message.data && message.data[0];
-                        if (!data) continue;
-                        lastData = data;
+                    ensureBotReply();
+                    let streamedText = "";
+                    let tokenCount = 0;
+                    const streamStart = performance.now();
+                    let firstTokenAt = null;
 
-                        if (activeChatId === chatId) {
-                            if (!botBoxEl || !botBoxEl.isConnected) {
-                                document.querySelectorAll(".thinking-box").forEach(t => t.remove());
+                    const updateLiveTokenStats = (count) => {
+                        tokenCount = count;
+                        if (count > 0 && firstTokenAt === null) firstTokenAt = performance.now();
+                        if (activeChatId !== chatId || !botBoxEl?.isConnected) return;
+                        const elapsed = firstTokenAt === null ? 0 : (performance.now() - firstTokenAt) / 1000;
+                        const tps = elapsed > 0 ? tokenCount / elapsed : 0;
+                        const firstAfter = firstTokenAt === null ? 0 : (firstTokenAt - streamStart) / 1000;
+                        liveStats.textContent = `${tokenCount.toLocaleString()} tokens · ${tps.toFixed(1)} tok/s · first token ${firstAfter.toFixed(2)}s`;
+                        if (followOutput) scrollDown();
+                    };
 
-                                botBoxEl = document.createElement("div");
-                                botBoxEl.classList.add("bot-box");
+                    const generated = await generateLocal({
+                        model,
+                        precision,
+                        prompt: userInput,
+                        settings,
+                        showSeparators: showSeparatorTokens,
+                        onProgress: updateLiveTokenStats,
+                        onToken: (piece) => {
+                            if (firstTokenAt === null) firstTokenAt = performance.now();
+                            tokenCount += 1;
+                            streamedText += piece;
+                            if (activeChatId === chatId && botReplyEl?.isConnected) {
+                                botReplyEl.innerHTML = renderMarkdown(streamedText);
+                                addCopyButtonsToCodeBlocks(botReplyEl);
+                                const seconds = (performance.now() - firstTokenAt) / 1000;
+                                const tps = seconds > 0 ? tokenCount / seconds : 0;
+                                const firstAfter = (firstTokenAt - streamStart) / 1000;
+                                liveStats.textContent =
+                                    `${tokenCount} tokens · ${tps.toFixed(1)} tok/s · first token ${firstAfter.toFixed(2)}s`;
+                                if (isNearBottom()) scrollDown();
+                            }
+                        }
+                    });
 
-                                const avatar = document.createElement("img");
-                                avatar.id = "bot-avatar";
-                                avatar.src = "/views/images/snortle.png";
-                                avatar.alt = "";
+                    lastData = {
+                        output: generated.text,
+                        think_time: generated.thinkTime,
+                        generation_time: generated.generationTime,
+                        gen_token_count: generated.tokens
+                    };
+                    if (activeChatId === chatId && botReplyEl?.isConnected) {
+                        botReplyEl.innerHTML = renderMarkdown(lastData.output);
+                        addCopyButtonsToCodeBlocks(botReplyEl);
+                    }
+                } else {
+                    const model = findCatalogModel(activeModelId);
+                    if (!model?.server?.space) throw new Error("This model has no server endpoint configured.");
+                    const submission = client.submit("/predict", {
+                        prompt: userInput,
+                        session_id: chatId,
+                        max_tokens: settings.max_tokens,
+                        top_k: settings.top_k,
+                        temperature: settings.temperature,
+                        repeat_penalty: settings.repeat_penalty,
+                        repeat_window: settings.repeat_window,
+                    });
 
-                                const bot = document.createElement("div");
-                                bot.classList.add("bot");
-
-                                botReplyEl = document.createElement("div");
-                                botReplyEl.classList.add("bot-reply");
-
-                                bot.appendChild(botReplyEl);
-                                botBoxEl.appendChild(avatar);
-                                botBoxEl.appendChild(bot);
-
-                                spacer.before(botBoxEl);
+                    try {
+                        for await (const message of submission) {
+                            if (message.type === "status") continue;
+                            const data = message.data && message.data[0];
+                            if (!data) continue;
+                            lastData = data;
+                            if (activeChatId === chatId) {
+                                ensureBotReply();
+                                botReplyEl.innerHTML = renderMarkdown(data.output || "");
+                                addCopyButtonsToCodeBlocks(botReplyEl);
+                                if (followOutput) scrollDown();
                             }
 
-                            botReplyEl.innerHTML = renderMarkdown(data.output || "");
-                            addCopyButtonsToCodeBlocks(botReplyEl);
-                            scrollDown();
+                            const runningCost = (data.think_time || 0) / 30 + (data.gen_token_count || 0) / 750;
+                            const displayFree = origFree - Math.min(origFree, runningCost);
+                            const displayPurchased = Math.max(0, origPurchased - Math.max(0, runningCost - origFree));
+                            freeCoinAmount.textContent = displayFree.toFixed(3);
+                            paidCoinAmount.textContent = displayPurchased.toFixed(3);
+                            coinBalance = displayFree + displayPurchased;
+                            if (totalCoinAmount) totalCoinAmount.textContent = coinBalance.toFixed(3);
+                            if (totalCoinTooltip) totalCoinTooltip.textContent = coinBalance.toFixed(3);
+
+                            if (coinBalance <= 0) {
+                                wasCancelled = true;
+                                try { submission.cancel(); } catch (error) {}
+                                break;
+                            }
                         }
-
-                        const runningThinkCost = (data.think_time || 0) / 30;
-                        const runningTokenCost = (data.gen_token_count || 0) / 750;
-                        const runningCost = runningThinkCost + runningTokenCost;
-
-                        const freeSpentSoFar = Math.min(origFree, runningCost);
-                        const purchasedSpentSoFar = Math.max(0, runningCost - origFree);
-
-                        const displayFree = origFree - freeSpentSoFar;
-                        const displayPurchased = Math.max(0, origPurchased - purchasedSpentSoFar);
-
-                        freeCoinAmount.textContent = displayFree.toFixed(3);
-                        paidCoinAmount.textContent = displayPurchased.toFixed(3);
-                        coinBalance = displayFree + displayPurchased;
-                        if (totalCoinAmount) totalCoinAmount.textContent = coinBalance.toFixed(3);
-                        if (totalCoinTooltip) totalCoinTooltip.textContent = coinBalance.toFixed(3);
-
-                        if (coinBalance <= 0) {
-                            wasCancelled = true;
-                            try { submission.cancel(); } catch (e) {}
-                            break;
-                        }
+                    } catch (streamErr) {
+                        if (!wasCancelled) throw streamErr;
                     }
-                } catch (streamErr) {
-                    if (!wasCancelled) throw streamErr;
                 }
 
                 freeCoinBalance = origFree;
@@ -3619,12 +4113,14 @@
                 const generationTime = lastData.generation_time || 0;
                 const generatedTokens = lastData.gen_token_count || 0;
 
-                const isPancake2 = activeModelId === 'Snortle-AI/Snortle-Pancake-2';
+                const isPancake2 = ["snortle-pancake-2", "snortle-pancake-2-1", "Snortle-AI/Snortle-Pancake-2", "Snortle-AI/Snortle-Pancake-2.1"].includes(activeModelId);
                 const thinkMultiplier = isPancake2 ? 2 : 1;
-                const tokenMultiplier = isPancake2 ? 1.5 : 1;
-                const thinkCost = (thinkTime / 30) * thinkMultiplier;
-                const genTokenCost = (generatedTokens / 750) * tokenMultiplier;
-                const spent = thinkCost + genTokenCost;
+                const selectedModel = findCatalogModel(activeModelId);
+                const selectedPrecision = selectedModel?.precisions?.find((entry) => entry.id === activePrecisionId);
+                const precisionMultiplier = activeChatLocation === "local" ? (Number(selectedPrecision?.costMultiplier) || 1) : 1;
+                const tokenMultiplier = (isPancake2 ? 1.5 : 1) * precisionMultiplier;
+
+                const spent = (thinkTime / 30) * thinkMultiplier + (generatedTokens / 750) * tokenMultiplier;
 
                 const freeSpent = Math.min(freeCoinBalance, spent);
                 const purchasedSpent = spent - freeSpent;
@@ -3637,9 +4133,9 @@
                     showPopup("Using purchased coins", "You've used up your free Snortz Coins for now, so we've started drawing from your purchased wallet.");
                 }
 
-                const coinUpdate = await fetch('/api/update-coins', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                const coinUpdate = await fetch("/api/update-coins", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ spent })
                 });
                 if (coinUpdate.ok) {
@@ -3648,9 +4144,9 @@
                     purchasedCoinBalance = updated.purchasedSnortzCoins;
                     updateCoinDisplay();
                 } else {
-                    console.error('Failed to save Snortz Coins.');
+                    console.error("Failed to save Snortz Coins.");
                 }
-                
+
                 targetMessages[thinkingIndex] = {
                     role: "assistant",
                     content: response,
@@ -3662,13 +4158,14 @@
                 };
                 chatMessagesById.set(chatId, targetMessages);
                 await saveChat(chatId);
-                
+
                 if (activeChatId === chatId) {
                     unreadChats.delete(chatId);
-                    const wasNearBottom = isNearBottom();
+                    const shouldFollow = followOutput || isNearBottom();
                     document.querySelectorAll(".user-box, .bot-box, .thinking-box").forEach((message) => message.remove());
                     targetMessages.forEach(renderSavedMessage);
-                    if (wasNearBottom) {
+                    if (shouldFollow) {
+                        followOutput = true;
                         scrollDown();
                         awayChats.delete(chatId);
                     } else {
@@ -3689,13 +4186,14 @@
                 };
                 chatMessagesById.set(chatId, targetMessages);
                 await saveChat(chatId);
-                
+
                 if (activeChatId === chatId) {
                     unreadChats.delete(chatId);
-                    const wasNearBottom = isNearBottom();
+                    const shouldFollow = followOutput || isNearBottom();
                     document.querySelectorAll(".user-box, .bot-box, .thinking-box").forEach((message) => message.remove());
                     targetMessages.forEach(renderSavedMessage);
-                    if (wasNearBottom) {
+                    if (shouldFollow) {
+                        followOutput = true;
                         scrollDown();
                         awayChats.delete(chatId);
                     } else {
@@ -3713,7 +4211,7 @@
         form.addEventListener("submit", async function(event) {
             event.preventDefault();
 
-            if (coinBalance < CANNOT_PROMPT_THRESHOLD || !canSendInActiveChat() || !activeChatId || !chatReady || !client) return;
+            if (coinBalance < CANNOT_PROMPT_THRESHOLD || !canSendInActiveChat() || !activeChatId || !chatReady || (activeChatLocation === "server" && !client)) return;
             if (pendingChats.has(activeChatId)) return;
             if (input.value.trim() === '') return;
             if (!checkPromptLength(input.value)) return;
@@ -3742,6 +4240,7 @@
                 messageCountOnLastScroll = chatMessages.length;
             }
 
+            followOutput = true;
             scrollDown();
 
             const toSend = input.value;

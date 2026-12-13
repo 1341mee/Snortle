@@ -26,7 +26,7 @@ const sessions = new Map();
 const guestSessions = new Map();
 const botChallenges = new Map();
 const STARTING_FREE_SNORTZ_COINS = 20;
-const DEFAULT_MODEL_ID = 'Snortle-AI/Snortle-Pancake-2';
+const DEFAULT_MODEL_ID = catalog.models[0]?.id || catalog.models[0]?.repo || catalog.models[0]?.space;
 const DEFAULT_PLAN_ID = 'free';
 const HOUR_IN_MS = 60 * 60 * 1000;
 const SESSION_IDLE_TIMEOUT_MS = 7 * 24 * HOUR_IN_MS; // log out after 7 days of no activity
@@ -53,6 +53,10 @@ function getPlan(planId = DEFAULT_PLAN_ID) {
 
 function canUseModel(planId, model) {
   return getPlan(planId).modelAccess >= catalog.modelAccess[model.tier];
+}
+
+function findCatalogModel(identifier) {
+  return catalog.models.find((model) => [model.id, model.repo, model.space, model.server?.space].includes(identifier));
 }
 
 async function loadStore() {
@@ -623,12 +627,14 @@ const server = http.createServer(async (req, res) => {
       chats: chats
         .filter((chat) => chat.title !== 'New chat' || (Array.isArray(chat.messages) && chat.messages.length > 0))
         .map((chat) => {
-          const model = catalog.models.find((entry) => entry.space === chat.modelId) || catalog.models[0];
+          const model = findCatalogModel(chat.modelId) || catalog.models[0];
           return {
             id: chat.id,
             title: chat.title,
-            modelId: model.space,
-            disabled: !canUseModel(sessionData.planId || DEFAULT_PLAN_ID, model),
+            modelId: model.id || model.space || model.repo,
+            precisionId: chat.precisionId || model.precisions?.[0]?.id || 'int8',
+            location: chat.location === 'server' ? 'server' : 'local',
+            disabled: model.available === false || !canUseModel(sessionData.planId || DEFAULT_PLAN_ID, model),
             createdAt: chat.createdAt,
             updatedAt: chat.updatedAt
           };
@@ -651,11 +657,23 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 400, { success: false, message: 'Balance can only go down.' });
     }
 
-    const selectedModel = catalog.models.find((model) => model.space === body.modelId);
+    const selectedModel = findCatalogModel(body.modelId);
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     if (!title) return sendJson(res, 400, { success: false, message: 'Chat name is required.' });
+    const location = body.location === 'server' ? 'server' : 'local';
+    if (location === 'server' && !catalog.serverEnabled) {
+      return sendJson(res, 503, { success: false, message: 'Server mode is not available yet.' });
+    }
+    if (!selectedModel) return sendJson(res, 400, { success: false, message: 'Choose a valid model.' });
+    if (location === 'server' && selectedModel.server?.enabled !== true) {
+      return sendJson(res, 503, { success: false, message: `${selectedModel.name} is not available on the server.` });
+    }
     if (selectedModel?.available === false) {
       return sendJson(res, 503, { success: false, message: `${selectedModel.name} is currently unavailable.` });
+    }
+    const precisionId = body.precisionId || selectedModel.precisions?.[0]?.id || 'int8';
+    if (!selectedModel.precisions?.some((precision) => precision.id === precisionId)) {
+      return sendJson(res, 400, { success: false, message: 'Choose a supported model precision.' });
     }
     const planId = sessionData.planId || DEFAULT_PLAN_ID;
     if (selectedModel && !canUseModel(planId, selectedModel)) {
@@ -664,7 +682,9 @@ const server = http.createServer(async (req, res) => {
     const chat = {
       id: crypto.randomUUID(),
       title: title.slice(0, 80),
-      modelId: selectedModel ? selectedModel.space : DEFAULT_MODEL_ID,
+      modelId: selectedModel.id || selectedModel.space || selectedModel.repo,
+      precisionId,
+      location,
       messages: [],
       createdAt: now,
       updatedAt: now
@@ -681,9 +701,17 @@ const server = http.createServer(async (req, res) => {
 
     const chat = (getUserChats(sessionData.username) || []).find((entry) => entry.id === chatMatch[1]);
     if (!chat) return sendJson(res, 404, { success: false, message: 'Chat not found.' });
-    const model = catalog.models.find((entry) => entry.space === chat.modelId) || catalog.models[0];
-    const disabled = !canUseModel(sessionData.planId || DEFAULT_PLAN_ID, model);
-    return sendJson(res, 200, { chat: { ...chat, disabled } });
+    const model = findCatalogModel(chat.modelId) || catalog.models[0];
+    const disabled = model.available === false || !canUseModel(sessionData.planId || DEFAULT_PLAN_ID, model);
+    return sendJson(res, 200, {
+      chat: {
+        ...chat,
+        modelId: model.id || model.space || model.repo,
+        precisionId: chat.precisionId || model.precisions?.[0]?.id || 'int8',
+        location: chat.location === 'server' ? 'server' : 'local',
+        disabled
+      }
+    });
   }
 
   if (req.method === 'POST' && chatMatch) {
